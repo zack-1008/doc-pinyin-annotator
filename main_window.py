@@ -1,4 +1,5 @@
-from PySide6.QtWidgets import QMainWindow, QApplication, QTextEdit, QPushButton, QFileDialog, QVBoxLayout, QHBoxLayout, QWidget
+from PySide6.QtWidgets import QMainWindow, QApplication, QTextEdit, QPushButton, QFileDialog, QVBoxLayout, QHBoxLayout, QWidget, QLabel, QComboBox, QSpinBox, QGroupBox
+from PySide6.QtCore import Qt
 from pypinyin import lazy_pinyin, Style
 from docx import Document
 from docx.oxml import OxmlElement
@@ -9,37 +10,61 @@ class PinyinApp(QMainWindow):
     def __init__(self):
         super().__init__()
         self.initUI()
-        
+
     def initUI(self):
         self.setWindowTitle('拼音标注工具')
-        self.setGeometry(300, 300, 800, 600)
-        
+        self.setGeometry(300, 300, 600, 500)
+
         # 创建组件
-        self.input_text = QTextEdit()
+        self.font_label = QLabel('拼音字体:')
+        self.font_combo = QComboBox()
+        self.font_combo.addItems(['MS Mincho', 'SimSun', 'SimHei', 'Microsoft YaHei', 'FangSong'])
+
+        self.size_label = QLabel('拼音大小:')
+        self.size_spin = QSpinBox()
+        self.size_spin.setRange(9, 24)
+        self.size_spin.setValue(11)
+
         self.output_text = QTextEdit()
-        self.word_btn = QPushButton('选择Word文档')
-        
+        self.output_text.setReadOnly(True)
+        self.output_text.setPlaceholderText("处理结果将在此显示...")
+
+        self.word_btn = QPushButton('📁 选择Word文档')
+        self.word_btn.setMinimumWidth(200)
+        self.word_btn.setMinimumHeight(40)
+
         # 布局设置
         main_layout = QVBoxLayout()
-        text_layout = QHBoxLayout()
-        text_layout.addWidget(self.input_text)
-        text_layout.addWidget(self.output_text)
-        
-        main_layout.addLayout(text_layout)
-        main_layout.addWidget(self.word_btn)
-        
+        main_layout.setSpacing(15)
+        main_layout.setContentsMargins(20, 20, 20, 20)
+
+        # 设置区域 - 使用GroupBox
+        settings_group = QGroupBox("拼音设置")
+        settings_layout = QHBoxLayout()
+        settings_layout.setSpacing(10)
+        settings_layout.addWidget(self.font_label)
+        settings_layout.addWidget(self.font_combo)
+        settings_layout.addWidget(self.size_label)
+        settings_layout.addWidget(self.size_spin)
+        settings_layout.addStretch()
+        settings_group.setLayout(settings_layout)
+
+        # 结果区域
+        result_group = QGroupBox("处理结果")
+        result_layout = QVBoxLayout()
+        result_layout.addWidget(self.output_text)
+        result_group.setLayout(result_layout)
+
+        main_layout.addWidget(settings_group)
+        main_layout.addWidget(result_group, 1)  # stretch factor 1 to fill space
+        main_layout.addWidget(self.word_btn, 0, Qt.AlignCenter)
+
         container = QWidget()
         container.setLayout(main_layout)
         self.setCentralWidget(container)
-        
-        # 信号连接
-        self.input_text.textChanged.connect(self.update_pinyin)
-        self.word_btn.clicked.connect(self.handle_word_file)
 
-    def update_pinyin(self):
-        text = self.input_text.toPlainText()
-        pinyin_list = lazy_pinyin(text, style=Style.TONE)
-        self.output_text.setPlainText(' '.join(pinyin_list))
+        # 信号连接
+        self.word_btn.clicked.connect(self.handle_word_file)
 
     def handle_word_file(self):
         path, _ = QFileDialog.getOpenFileName(self, '选择Word文档', '', 'Word文档 (*.docx)')
@@ -48,6 +73,10 @@ class PinyinApp(QMainWindow):
 
     def add_pinyin_to_doc(self, filepath):
         try:
+            # 获取用户选择的字体和大小
+            pinyin_font = self.font_combo.currentText()
+            pinyin_size = str(self.size_spin.value())
+
             doc = Document(filepath)
 
             for para in doc.paragraphs:
@@ -81,7 +110,7 @@ class PinyinApp(QMainWindow):
                         rubyAlign.set(qn('w:val'), 'distributeSpace')
                         rubyPr.append(rubyAlign)
                         hps = OxmlElement('w:hps')
-                        hps.set(qn('w:val'), '11')
+                        hps.set(qn('w:val'), pinyin_size)
                         rubyPr.append(hps)
                         hpsRaise = OxmlElement('w:hpsRaise')
                         hpsRaise.set(qn('w:val'), '20')
@@ -99,13 +128,13 @@ class PinyinApp(QMainWindow):
                         rt_r = OxmlElement('w:r')
                         rt_rPr = OxmlElement('w:rPr')
                         rt_rFonts = OxmlElement('w:rFonts')
-                        rt_rFonts.set(qn('w:ascii'), 'MS Mincho')
-                        rt_rFonts.set(qn('w:eastAsia'), 'MS Mincho')
-                        rt_rFonts.set(qn('w:hAnsi'), 'MS Mincho')
+                        rt_rFonts.set(qn('w:ascii'), pinyin_font)
+                        rt_rFonts.set(qn('w:eastAsia'), pinyin_font)
+                        rt_rFonts.set(qn('w:hAnsi'), pinyin_font)
                         rt_rFonts.set(qn('w:hint'), 'eastAsia')
                         rt_rPr.append(rt_rFonts)
                         rt_sz = OxmlElement('w:sz')
-                        rt_sz.set(qn('w:val'), '11')
+                        rt_sz.set(qn('w:val'), pinyin_size)
                         rt_rPr.append(rt_sz)
                         rt_lang = OxmlElement('w:lang')
                         rt_lang.set(qn('w:eastAsia'), 'zh-CN')
